@@ -23,10 +23,17 @@ return {
     -- par Neovim 0.12 (elle exige 0.10/0.11). La branche `main` est une
     -- réécriture complète : plus de `nvim-treesitter.configs`, plus de
     -- `ensure_installed`, plus de module `textobjects` (plugin séparé).
+    -- Le repli master ci-dessous sert uniquement à ne pas bloquer le
+    -- démarrage pendant la migration d'un ancien checkout.
     "nvim-treesitter/nvim-treesitter",
     branch = "main",
     lazy = false,
     build = ":TSUpdate",
+    -- NvChad v2.5 fournit encore les options ensure_installed de master.
+    -- On les écarte : la configuration ci-dessous est celle de main.
+    opts = function()
+      return {}
+    end,
 
     config = function()
       -- Thème NvChad (syntaxe treesitter). Ne pas charger : ce dofile est
@@ -37,9 +44,14 @@ return {
         dofile(ts_syntax)
       end
 
-      require("nvim-treesitter").setup {
-        install_dir = vim.fn.stdpath "data" .. "/site",
-      }
+      local ts = require "nvim-treesitter"
+      local is_main = type(ts.install) == "function"
+
+      if is_main then
+        ts.setup {
+          install_dir = vim.fn.stdpath "data" .. "/site",
+        }
+      end
 
       local parsers = {
         "bash",
@@ -65,11 +77,27 @@ return {
         "yaml",
       }
 
-      -- Installation asynchrone : ne bloque pas le démarrage de Neovim.
-      -- ⚠️ La branche `main` compile les parseurs avec la CLI `tree-sitter`
-      -- (>= 0.26.1, installée via le gestionnaire de paquets du système, pas
-      -- via npm). Sans elle, l'installation des parseurs échoue.
-      require("nvim-treesitter").install(parsers)
+      if is_main then
+        -- Installation asynchrone : ne bloque pas le démarrage de Neovim.
+        -- ⚠️ La branche `main` compile les parseurs avec la CLI `tree-sitter`
+        -- (>= 0.26.1, installée via le gestionnaire de paquets du système, pas
+        -- via npm). Sans elle, l'installation des parseurs échoue.
+        ts.install(parsers)
+      else
+        -- Un checkout master peut subsister après une migration. Son API
+        -- native évite alors de bloquer le démarrage ; le spec force main et
+        -- :Lazy sync permet de terminer la migration.
+        require("nvim-treesitter.configs").setup {
+          ensure_installed = parsers,
+          auto_install = true,
+          highlight = { enable = false },
+        }
+        vim.notify(
+          "nvim-treesitter est encore sur master ; exécutez :Lazy sync pour passer à main.",
+          vim.log.levels.WARN,
+          { title = "nvim-treesitter" }
+        )
+      end
 
       -- Langages sur lesquels on active le surlignage / l'indentation.
       local ts_langs = {
@@ -113,10 +141,10 @@ return {
             return
           end
 
-          if not attempted[lang] then
+          if is_main and not attempted[lang] then
             attempted[lang] = true
             if not pcall(vim.treesitter.get_parser, args.buf, lang) then
-              require("nvim-treesitter").install { lang }
+              ts.install { lang }
             end
           end
 
@@ -126,7 +154,9 @@ return {
           -- Indentation treesitter : uniquement pour les langages qui
           -- fournissent des requêtes d'indentation (indents.scm).
           if #vim.api.nvim_get_runtime_file("queries/" .. lang .. "/indents.scm", false) > 0 then
-            vim.bo[args.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+            -- Les deux branches exposent get_indent(lnum) dans ce module.
+            vim.bo[args.buf].indentexpr =
+              "v:lua.require'nvim-treesitter.indent'.get_indent(vim.v.lnum)"
           end
         end,
       })
@@ -138,7 +168,7 @@ return {
     -- entre elles : nvim-treesitter `main` + nvim-treesitter-textobjects `main`).
     "nvim-treesitter/nvim-treesitter-textobjects",
     branch = "main",
-    dependencies = { "nvim-treesitter/nvim-treesitter" },
+    dependencies = { { "nvim-treesitter/nvim-treesitter", branch = "main" } },
 
     config = function()
       require("nvim-treesitter-textobjects").setup {
@@ -384,7 +414,7 @@ return {
     dependencies = {
       "nvim-neotest/nvim-nio",
       "nvim-lua/plenary.nvim",
-      "nvim-treesitter/nvim-treesitter",
+      { "nvim-treesitter/nvim-treesitter", branch = "main" },
       "nvim-neotest/neotest-python",
       "olimorris/neotest-phpunit",
     },
