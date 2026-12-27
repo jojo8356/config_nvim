@@ -114,9 +114,12 @@ return {
     },
   },
   {
-    "olrtg/nvim-emmet",
-    config = function()
-      vim.keymap.set({ "n", "v" }, "xe", require("nvim-emmet").wrap_with_abbreviation)
+    "mattn/emmet-vim",
+    ft = { "html", "php" },
+    init = function()
+      vim.g.user_emmet_settings = {
+        php = { extends = "html" },
+      }
     end,
   },
   {

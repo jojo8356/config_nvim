@@ -1,34 +1,18 @@
 local lint = require "lint"
 
-local mason_bin = vim.fn.stdpath "data" .. "/mason/bin"
-
 lint.linters_by_ft = {
-  php = { "php", "phpstan", "phpcs" },
+  php = { "php" }, -- php -l uniquement
 }
 
-if lint.linters.php then
-  lint.linters.php.cmd = "php"
-  lint.linters.php.args = { "-l" }
-end
+local group = vim.api.nvim_create_augroup("php_lint", { clear = true })
 
-lint.linters.phpstan.cmd = mason_bin .. "/phpstan"
-lint.linters.phpstan.args = {
-  "analyse",
-  "--error-format",
-  "raw",
-  "--no-progress",
-  "--memory-limit",
-  "1G",
-}
-
-if lint.linters.phpcs then
-  lint.linters.phpcs.cmd = mason_bin .. "/phpcs"
-  lint.linters.phpcs.args = {
-    "--report=json",
-    "--standard=PSR12",
-    "-q",
-  }
-end
+vim.api.nvim_create_autocmd("BufWritePost", {
+  group = group,
+  pattern = "*.php",
+  callback = function()
+    lint.try_lint()
+  end,
+})
 
 local function executable_linter_names(names)
   local available = {}
