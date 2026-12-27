@@ -5,7 +5,7 @@ return {
     opts = {
       source_dir = vim.fn.expand "~/.local/src/neovim",
       build_type = "Release",
-      branch = "release-0.10",
+      branch = "release-0.12",
       check_for_updates = false,
       notify_updates = true,
       default_keymaps = false,

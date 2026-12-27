@@ -19,41 +19,160 @@ return {
     end,
   },
   {
+    -- Branche `main` : la branche `master` est gelée et n'est PAS supportée
+    -- par Neovim 0.12 (elle exige 0.10/0.11). La branche `main` est une
+    -- réécriture complète : plus de `nvim-treesitter.configs`, plus de
+    -- `ensure_installed`, plus de module `textobjects` (plugin séparé).
     "nvim-treesitter/nvim-treesitter",
+    branch = "main",
     lazy = false,
     build = ":TSUpdate",
 
     config = function()
-      require("nvim-treesitter.configs").setup {
-        ensure_installed = {
-          "lua",
-          "dart",
-          "html",
-          "java",
-          "php",
-          "phpdoc",
-          "python",
-          "sql",
-          "yaml",
-          "json",
-        },
+      -- Thème NvChad (syntaxe treesitter). Ne pas charger : ce dofile est
+      -- normalement fait par la config treesitter de NvChad, mais celle-ci
+      -- n'est pas exécutée ici (notre spec gagne sur celle de NvChad).
+      local ts_syntax = vim.g.base46_cache .. "treesitter"
+      if vim.fn.filereadable(ts_syntax) == 1 then
+        dofile(ts_syntax)
+      end
 
-        highlight = {
-          enable = true,
-        },
+      require("nvim-treesitter").setup {
+        install_dir = vim.fn.stdpath "data" .. "/site",
+      }
 
-        textobjects = {
-          select = {
-            enable = true,
-            lookahead = true,
+      local parsers = {
+        "bash",
+        "css",
+        "dart",
+        "html",
+        "java",
+        "javascript",
+        "javascriptreact",
+        "json",
+        "lua",
+        "php",
+        "phpdoc",
+        "python",
+        "scss",
+        "sql",
+        "typescript",
+        "typescriptreact",
+        "vim",
+        "vimdoc",
+        "xml",
+        "yaml",
+      }
 
-            keymaps = {
-              ["a t"] = "@tag.outer",
-              ["i t"] = "@tag.inner",
-            },
-          },
+      -- Installation asynchrone : ne bloque pas le démarrage de Neovim.
+      -- ⚠️ La branche `main` compile les parseurs avec la CLI `tree-sitter`
+      -- (>= 0.26.1, installée via le gestionnaire de paquets du système, pas
+      -- via npm). Sans elle, l'installation des parseurs échoue.
+      require("nvim-treesitter").install(parsers)
+
+      -- Langages sur lesquels on active le surlignage / l'indentation.
+      local ts_langs = {
+        bash = true,
+        css = true,
+        dart = true,
+        html = true,
+        java = true,
+        javascript = true,
+        javascriptreact = true,
+        json = true,
+        lua = true,
+        php = true,
+        phpdoc = true,
+        python = true,
+        scss = true,
+        sql = true,
+        typescript = true,
+        typescriptreact = true,
+        vim = true,
+        xml = true,
+        yaml = true,
+      }
+
+      -- Un langage ouvert pour la première fois voit son parseur installé
+      -- (équivalent de l'ancien `auto_install = true`). Une seule tentative
+      -- par langage et par session.
+      local attempted = {}
+
+      vim.api.nvim_create_autocmd("FileType", {
+        group = vim.api.nvim_create_augroup("UserTreesitter", { clear = true }),
+        callback = function(args)
+          local ft = vim.bo[args.buf].filetype
+          if ft == "" then
+            return
+          end
+
+          local lang = vim.treesitter.language.get_lang(ft) or ft
+          if not ts_langs[lang] then
+            return
+          end
+
+          if not attempted[lang] then
+            attempted[lang] = true
+            if not pcall(vim.treesitter.get_parser, args.buf, lang) then
+              require("nvim-treesitter").install { lang }
+            end
+          end
+
+          -- Surlignage : fourni par Neovim lui-même (vim.treesitter.start).
+          pcall(vim.treesitter.start, args.buf, lang)
+
+          -- Indentation treesitter : uniquement pour les langages qui
+          -- fournissent des requêtes d'indentation (indents.scm).
+          if #vim.api.nvim_get_runtime_file("queries/" .. lang .. "/indents.scm", false) > 0 then
+            vim.bo[args.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+          end
+        end,
+      })
+    end,
+  },
+  {
+    -- Le module `textobjects` a été retiré de nvim-treesitter sur la branche
+    -- `main` : il vit désormais dans ce plugin séparé (branches compatibles
+    -- entre elles : nvim-treesitter `main` + nvim-treesitter-textobjects `main`).
+    "nvim-treesitter/nvim-treesitter-textobjects",
+    branch = "main",
+    dependencies = { "nvim-treesitter/nvim-treesitter" },
+
+    config = function()
+      require("nvim-treesitter-textobjects").setup {
+        select = {
+          lookahead = true,
         },
       }
+
+      local select = require "nvim-treesitter-textobjects.select"
+
+      -- Sur la branche `main`, les captures `@tag.*` n'existent plus : on
+      -- utilise des captures réellement présentes dans les requêtes.
+      --   a = around (avec les bords), i = inner (sans les bords).
+      local objects = {
+        { "a f", "i f", "@function.outer", "@function.inner" },
+        { "a c", "i c", "@class.outer", "@class.inner" },
+        { "a p", "i p", "@parameter.outer", "@parameter.inner" },
+        { "a b", "i b", "@block.outer", "@block.inner" },
+        { "a l", "i l", "@loop.outer", "@loop.inner" },
+        { "a m", "i m", "@comment.outer", "@comment.inner" },
+        -- ancien « a t » / « i t » (@tag.*, inexistant en amont) : on le garde
+        -- sur la classe / le type, qui est l'équivalent le plus proche.
+        { "a t", "i t", "@class.outer", "@class.inner" },
+      }
+
+      for _, obj in ipairs(objects) do
+        local outer_key, inner_key, outer, inner = obj[1], obj[2], obj[3], obj[4]
+
+        vim.keymap.set({ "x", "o" }, outer_key, function()
+          pcall(select.select_textobject, outer, "textobjects")
+        end, { desc = "Select " .. outer })
+
+        vim.keymap.set({ "x", "o" }, inner_key, function()
+          pcall(select.select_textobject, inner, "textobjects")
+        end, { desc = "Select " .. inner })
+      end
     end,
   },
   {
@@ -104,9 +223,9 @@ return {
 
     opts = {
       auto_save = true,
-      auto_restore = true,
-      auto_restore_last_session = true,
-      cwd_change_handling = true,
+      auto_restore = false,
+      auto_restore_last_session = false,
+      cwd_change_handling = false,
       args_allow_files_auto_save = true,
       suppressed_dirs = { "~/", "~/Projects", "~/Downloads", "/" },
       save_extra_data = require("configs.session").save_extra_data,
@@ -137,10 +256,9 @@ return {
     },
   },
   {
-    -- Dernière version compatible avec Neovim 0.10.x.
-    -- Les versions plus récentes de Telescope exigent Neovim 0.11+.
+    -- Pin précédent (commit ancien "compat 0.10.x") retiré : tu es en Neovim
+    -- 0.12, utilise la dernière version de la branche master.
     "nvim-telescope/telescope.nvim",
-    commit = "7dbbcfdd4d1622ee7152b9b18cafbddd712a1fd1",
   },
   {
     "williamboman/mason.nvim",
@@ -170,6 +288,8 @@ return {
         "sql-formatter",
         "composer",
         "phpactor",
+        -- Installé mais LSP désactivé par défaut dans configs/lspconfig.lua
+        -- (intelephense + phpactor en même temps = surcharge CPU).
         "intelephense",
         "php-cs-fixer",
         "phpstan",
@@ -217,13 +337,6 @@ return {
     end,
   },
   {
-    "nvimtools/none-ls.nvim",
-    ft = "python",
-    config = function()
-      require "configs.none-ls"
-    end,
-  },
-  {
     "mfussenegger/nvim-lint",
     event = { "BufReadPre", "BufNewFile" },
     config = function()
@@ -234,11 +347,22 @@ return {
   -- Python
   {
     "linux-cultist/venv-selector.nvim",
+    branch = "main",
     ft = "python",
     dependencies = { "neovim/nvim-lspconfig", "nvim-telescope/telescope.nvim" },
     opts = {
-      auto_refresh = true,
-      stay_on_this_version = true,
+      -- Depuis la réécriture (branche `main`), les options ne sont plus à la
+      -- racine : elles vivent sous `options` (et les recherches sous `search`).
+      -- Les anciennes options `auto_refresh` / `stay_on_this_version` n'existent
+      -- plus et étaient ignorées.
+      options = {
+        -- Mémorise le dernier venv choisi par projet.
+        enable_cached_venvs = true,
+        -- Le réactive automatiquement à l'ouverture d'un fichier du projet.
+        cached_venv_automatic_activation = true,
+        -- Applique VIRTUAL_ENV / CONDA_PREFIX dans Neovim (utilisé par mypy).
+        set_environment_variables = true,
+      },
     },
     keys = {
       { "<leader>pv", "<cmd>VenvSelect<cr>", desc = "Python: Select venv" },

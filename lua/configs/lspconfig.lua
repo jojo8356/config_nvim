@@ -62,41 +62,19 @@ local function setup_lsp()
     },
   })
 
-  -- PHP : indexation et autocomplétion.
-  if vim.fn.executable(mason_executable "intelephense") == 1 then
-    setup_server("intelephense", {
-      cmd = { mason_executable "intelephense", "--stdio" },
-      filetypes = { "php" },
-      root_markers = {
-        "composer.json",
-        ".git",
-      },
-      init_options = {
-        licenceKey = vim.env.INTELEPHENSE_LICENSE_KEY,
-      },
-      settings = {
-        intelephense = {
-          files = {
-            maxSize = 5000000,
-            associations = {
-              "*.php",
-              "*.phtml",
-              "*.blade.php",
-            },
-          },
-          environment = {
-            includePaths = { "vendor" },
-          },
-          completion = {
-            fullyQualifyGlobalConstantsAndFunctions = false,
-          },
-          diagnostics = {
-            enable = true,
-          },
-        },
-      },
-    })
-  end
+  -- PHP : intelephense volontairement désactivé.
+  -- On garde phpactor SEUL comme LSP PHP : deux LSP PHP actifs en même temps
+  -- (intelephense + phpactor) surcharge le CPU (intelephense ~130 % CPU dans
+  -- l'audit). Réactive-le si tu préfères intelephense à la place de phpactor.
+  -- if vim.fn.executable(mason_executable "intelephense") == 1 then
+  --   setup_server("intelephense", {
+  --     cmd = { mason_executable "intelephense", "--stdio" },
+  --     filetypes = { "php" },
+  --     root_markers = { "composer.json", ".git" },
+  --     init_options = { licenceKey = vim.env.INTELEPHENSE_LICENSE_KEY },
+  --     settings = { intelephense = { diagnostics = { enable = true } } },
+  --   })
+  -- end
 
   -- HTML.
   setup_server("html", {
@@ -137,8 +115,6 @@ local function setup_lsp()
       "typescriptreact",
       "vue",
       "svelte",
-      "php",
-      "blade",
     },
     root_markers = {
       "tailwind.config.js",
@@ -268,15 +244,6 @@ setup_lsp()
 
 -- Substitute.
 require("substitute").setup()
-
--- Formatage automatique avant l'enregistrement.
-vim.api.nvim_create_autocmd("BufWritePre", {
-  callback = function(args)
-    require("conform").format {
-      bufnr = args.buf,
-    }
-  end,
-})
 
 -- Déplacement de lignes, blocs et mots.
 require("move").setup {
