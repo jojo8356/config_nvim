@@ -62,41 +62,19 @@ local function setup_lsp()
     },
   })
 
-  -- PHP : indexation et autocomplétion.
-  if vim.fn.executable(mason_executable "intelephense") == 1 then
-    setup_server("intelephense", {
-      cmd = { mason_executable "intelephense", "--stdio" },
-      filetypes = { "php" },
-      root_markers = {
-        "composer.json",
-        ".git",
-      },
-      init_options = {
-        licenceKey = vim.env.INTELEPHENSE_LICENSE_KEY,
-      },
-      settings = {
-        intelephense = {
-          files = {
-            maxSize = 5000000,
-            associations = {
-              "*.php",
-              "*.phtml",
-              "*.blade.php",
-            },
-          },
-          environment = {
-            includePaths = { "vendor" },
-          },
-          completion = {
-            fullyQualifyGlobalConstantsAndFunctions = false,
-          },
-          diagnostics = {
-            enable = true,
-          },
-        },
-      },
-    })
-  end
+  -- PHP : intelephense volontairement désactivé.
+  -- On garde phpactor SEUL comme LSP PHP : deux LSP PHP actifs en même temps
+  -- (intelephense + phpactor) surcharge le CPU (intelephense ~130 % CPU dans
+  -- l'audit). Réactive-le si tu préfères intelephense à la place de phpactor.
+  -- if vim.fn.executable(mason_executable "intelephense") == 1 then
+  --   setup_server("intelephense", {
+  --     cmd = { mason_executable "intelephense", "--stdio" },
+  --     filetypes = { "php" },
+  --     root_markers = { "composer.json", ".git" },
+  --     init_options = { licenceKey = vim.env.INTELEPHENSE_LICENSE_KEY },
+  --     settings = { intelephense = { diagnostics = { enable = true } } },
+  --   })
+  -- end
 
   -- HTML.
   setup_server("html", {
@@ -137,8 +115,6 @@ local function setup_lsp()
       "typescriptreact",
       "vue",
       "svelte",
-      "php",
-      "blade",
     },
     root_markers = {
       "tailwind.config.js",
@@ -236,6 +212,57 @@ local function setup_lsp()
     },
   })
 
+  -- C / C++ : clangd.
+  -- Le serveur a besoin de savoir comment chaque fichier est compilé :
+  -- il cherche `compile_commands.json` (généré par CMake avec
+  -- -DCMAKE_EXPORT_COMPILE_COMMANDS=1) puis `compile_flags.txt`, en remontant
+  -- depuis le fichier vers la racine du projet.
+  setup_server("clangd", {
+    cmd = {
+      mason_executable "clangd",
+      -- Indexation en arrière-plan : on limite la priorité pour ne pas
+      -- saturer le CPU comme le faisaient les LSP PHP.
+      "-j=2",
+      "--background-index-priority=low",
+      -- Ne pas proposer d'insérer les #include automatiquement.
+      "--header-insertion=never",
+      -- Permet à clangd d'interroger le vrai compilateur pour trouver
+      -- les chemins d'inclusion de la bibliothèque standard.
+      "--query-driver=/usr/bin/cc,/usr/bin/gcc,/usr/bin/g++,/usr/bin/clang,/usr/bin/clang++",
+    },
+    filetypes = {
+      "c",
+      "cpp",
+      "objc",
+      "objcpp",
+      "cuda",
+    },
+    root_markers = {
+      ".clangd",
+      ".clang-tidy",
+      ".clang-format",
+      "compile_commands.json",
+      "compile_flags.txt",
+      "configure.ac",
+      ".git",
+    },
+    init_options = {
+      -- Utilisé seulement si aucune base de compilation n'est trouvée.
+      fallbackFlags = { "-std=c11" },
+    },
+  })
+
+  -- CMake : LSP pour CMakeLists.txt (complétion des commandes et variables).
+  setup_server("neocmake", {
+    cmd = { mason_executable "neocmakelsp", "stdio" },
+    filetypes = { "cmake" },
+    root_markers = {
+      "CMakeLists.txt",
+      ".neocmake.toml",
+      ".git",
+    },
+  })
+
   -- Emmet.
   if vim.fn.executable "emmet-language-server" == 1 then
     setup_server("emmet_language_server", {
@@ -268,15 +295,6 @@ setup_lsp()
 
 -- Substitute.
 require("substitute").setup()
-
--- Formatage automatique avant l'enregistrement.
-vim.api.nvim_create_autocmd("BufWritePre", {
-  callback = function(args)
-    require("conform").format {
-      bufnr = args.buf,
-    }
-  end,
-})
 
 -- Déplacement de lignes, blocs et mots.
 require("move").setup {
