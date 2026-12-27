@@ -76,6 +76,25 @@ map("n", "<F5>", function()
     end
     return
   end
+  if ft == "c" or ft == "cpp" then
+    -- Compile le fichier courant puis l'exécute (voir ftplugin/c.lua).
+    local src = vim.fn.expand "%:p"
+    if src == "" then
+      return
+    end
+    local cc = (ft == "cpp") and "g++" or "gcc"
+    if vim.fn.executable(cc) ~= 1 then
+      cc = (ft == "cpp") and "clang++" or "clang"
+    end
+    local out = vim.fn.tempname()
+    vim.fn.system { cc, "-g", "-O0", "-o", out, src }
+    if vim.v.shell_error ~= 0 then
+      vim.notify("C: échec de la compilation", vim.log.levels.ERROR)
+      return
+    end
+    vim.cmd("tabnew | term " .. out)
+    return
+  end
   if is_react_project() then
     vim.cmd "tabnew | term pnpm run dev"
     return

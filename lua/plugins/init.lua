@@ -43,6 +43,7 @@ return {
 
       local parsers = {
         "bash",
+        "c",
         "css",
         "dart",
         "html",
@@ -73,6 +74,7 @@ return {
       -- Langages sur lesquels on active le surlignage / l'indentation.
       local ts_langs = {
         bash = true,
+        c = true,
         css = true,
         dart = true,
         html = true,
@@ -295,6 +297,14 @@ return {
         "phpstan",
         "phpcs",
         "php-debug-adapter",
+
+        -- C / C++ : LSP, formatage, lint, debug et build.
+        "clangd",
+        "clang-format",
+        "clang-tidy",
+        "codelldb",
+        "cmake",
+        "neocmakelsp",
       }
 
       local mr = require "mason-registry"

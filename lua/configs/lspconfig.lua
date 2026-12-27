@@ -212,6 +212,57 @@ local function setup_lsp()
     },
   })
 
+  -- C / C++ : clangd.
+  -- Le serveur a besoin de savoir comment chaque fichier est compilé :
+  -- il cherche `compile_commands.json` (généré par CMake avec
+  -- -DCMAKE_EXPORT_COMPILE_COMMANDS=1) puis `compile_flags.txt`, en remontant
+  -- depuis le fichier vers la racine du projet.
+  setup_server("clangd", {
+    cmd = {
+      mason_executable "clangd",
+      -- Indexation en arrière-plan : on limite la priorité pour ne pas
+      -- saturer le CPU comme le faisaient les LSP PHP.
+      "-j=2",
+      "--background-index-priority=low",
+      -- Ne pas proposer d'insérer les #include automatiquement.
+      "--header-insertion=never",
+      -- Permet à clangd d'interroger le vrai compilateur pour trouver
+      -- les chemins d'inclusion de la bibliothèque standard.
+      "--query-driver=/usr/bin/cc,/usr/bin/gcc,/usr/bin/g++,/usr/bin/clang,/usr/bin/clang++",
+    },
+    filetypes = {
+      "c",
+      "cpp",
+      "objc",
+      "objcpp",
+      "cuda",
+    },
+    root_markers = {
+      ".clangd",
+      ".clang-tidy",
+      ".clang-format",
+      "compile_commands.json",
+      "compile_flags.txt",
+      "configure.ac",
+      ".git",
+    },
+    init_options = {
+      -- Utilisé seulement si aucune base de compilation n'est trouvée.
+      fallbackFlags = { "-std=c11" },
+    },
+  })
+
+  -- CMake : LSP pour CMakeLists.txt (complétion des commandes et variables).
+  setup_server("neocmake", {
+    cmd = { mason_executable "neocmakelsp", "stdio" },
+    filetypes = { "cmake" },
+    root_markers = {
+      "CMakeLists.txt",
+      ".neocmake.toml",
+      ".git",
+    },
+  })
+
   -- Emmet.
   if vim.fn.executable "emmet-language-server" == 1 then
     setup_server("emmet_language_server", {
