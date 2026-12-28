@@ -277,9 +277,12 @@ return {
 
     opts = {
       auto_save = true,
-      auto_restore = false,
+      -- Retrouver le workspace du dossier courant, sans ouvrir la dernière session
+      -- d'un autre projet au démarrage.
+      auto_restore = true,
       auto_restore_last_session = false,
-      cwd_change_handling = false,
+      -- Sauvegarder le dossier courant puis restaurer celui où l'on change de dossier.
+      cwd_change_handling = true,
       args_allow_files_auto_save = true,
       suppressed_dirs = { "~/", "~/Projects", "~/Downloads", "/" },
       save_extra_data = require("configs.session").save_extra_data,
