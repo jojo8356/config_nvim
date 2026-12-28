@@ -26,6 +26,9 @@ local treesitter_parsers = {
 return {
   {
     "stevearc/conform.nvim",
+    -- NvChad active le lazy-loading par défaut : sans ce chargement explicite,
+    -- l'autocommande BufWritePre de format_on_save n'est pas enregistrée.
+    lazy = false,
     opts = require "configs.conform",
   },
 
