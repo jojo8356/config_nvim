@@ -1,3 +1,28 @@
+-- Liste unique pour l'installation et la mise à jour des parseurs.
+-- Les filetypes React sont mappés plus bas vers javascript et tsx.
+local treesitter_parsers = {
+  "bash",
+  "c",
+  "css",
+  "dart",
+  "html",
+  "java",
+  "javascript",
+  "json",
+  "lua",
+  "php",
+  "phpdoc",
+  "python",
+  "scss",
+  "sql",
+  "typescript",
+  "tsx",
+  "vim",
+  "vimdoc",
+  "xml",
+  "yaml",
+}
+
 return {
   {
     "stevearc/conform.nvim",
@@ -28,7 +53,9 @@ return {
     "nvim-treesitter/nvim-treesitter",
     branch = "main",
     lazy = false,
-    build = ":TSUpdate",
+    -- :TSUpdate sans argument parcourt aussi les anciens parseurs master
+    -- encore présents ; limiter la liste évite les avertissements React.
+    build = ":TSUpdate " .. table.concat(treesitter_parsers, " "),
     -- NvChad v2.5 fournit encore les options ensure_installed de master.
     -- On les écarte : la configuration ci-dessous est celle de main.
     opts = function()
@@ -53,29 +80,7 @@ return {
         }
       end
 
-      local parsers = {
-        "bash",
-        "c",
-        "css",
-        "dart",
-        "html",
-        "java",
-        -- Les filetypes React utilisent les parseurs javascript et tsx.
-        "javascript",
-        "json",
-        "lua",
-        "php",
-        "phpdoc",
-        "python",
-        "scss",
-        "sql",
-        "typescript",
-        "tsx",
-        "vim",
-        "vimdoc",
-        "xml",
-        "yaml",
-      }
+      local parsers = treesitter_parsers
 
       if is_main then
         -- Installation asynchrone : ne bloque pas le démarrage de Neovim.
