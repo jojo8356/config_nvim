@@ -4,8 +4,9 @@ local options = {
     typescript = { "prettier" },
     javascriptreact = { "prettier" },
     typescriptreact = { "prettier" },
-    html = { "prettier" },
-    css = { "prettier" },
+    -- Forcer Prettier pour HTML/CSS au save, sans passer par le formatage LSP.
+    html = { "prettier", lsp_format = "never" },
+    css = { "prettier", lsp_format = "never" },
     json = { "prettier" },
     markdown = { "prettier" },
     python = { "ruff_fix", "ruff_organize_imports", "ruff_format" },
@@ -56,12 +57,14 @@ local options = {
       end,
     },
   },
+  -- Les réglages par filetype sont prioritaires. Les autres langages
+  -- conservent le formatage LSP en fallback.
+  default_format_opts = {
+    lsp_format = "fallback",
+  },
+
   format_on_save = {
     timeout_ms = 3000,
-    -- `lsp_format = "fallback"` : on utilise le serveur LSP pour formater
-    -- quand il le peut, sinon le formateur externe.
-    -- (l'option `lsp_fallback` n'existe pas : elle était ignorée silencieusement)
-    lsp_format = "fallback",
   },
 }
 
