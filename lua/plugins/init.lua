@@ -60,8 +60,8 @@ return {
         "dart",
         "html",
         "java",
+        -- Les filetypes React utilisent les parseurs javascript et tsx.
         "javascript",
-        "javascriptreact",
         "json",
         "lua",
         "php",
@@ -70,7 +70,7 @@ return {
         "scss",
         "sql",
         "typescript",
-        "typescriptreact",
+        "tsx",
         "vim",
         "vimdoc",
         "xml",
@@ -99,7 +99,15 @@ return {
         )
       end
 
-      -- Langages sur lesquels on active le surlignage / l'indentation.
+      -- Les filetypes React ne sont pas les noms des parseurs à installer.
+      local filetype_parsers = {
+        javascriptreact = "javascript",
+        typescriptreact = "tsx",
+        ["typescript.tsx"] = "tsx",
+        jsx = "javascript",
+      }
+
+      -- Noms de parseurs sur lesquels on active le surlignage / l'indentation.
       local ts_langs = {
         bash = true,
         c = true,
@@ -108,7 +116,6 @@ return {
         html = true,
         java = true,
         javascript = true,
-        javascriptreact = true,
         json = true,
         lua = true,
         php = true,
@@ -116,8 +123,8 @@ return {
         python = true,
         scss = true,
         sql = true,
+        tsx = true,
         typescript = true,
-        typescriptreact = true,
         vim = true,
         xml = true,
         yaml = true,
@@ -136,12 +143,22 @@ return {
             return
           end
 
-          local lang = vim.treesitter.language.get_lang(ft) or ft
+          local lang = filetype_parsers[ft]
+            or vim.treesitter.language.get_lang(ft)
+            or ft
+
+          -- master n'est pas compatible avec Neovim 0.12 : ne pas démarrer
+          -- son highlighter pendant la migration vers main.
+          if not is_main then
+            pcall(vim.treesitter.stop, args.buf)
+            return
+          end
+
           if not ts_langs[lang] then
             return
           end
 
-          if is_main and not attempted[lang] then
+          if not attempted[lang] then
             attempted[lang] = true
             if not pcall(vim.treesitter.get_parser, args.buf, lang) then
               ts.install { lang }
