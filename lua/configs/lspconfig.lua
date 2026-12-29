@@ -281,12 +281,17 @@ local function setup_lsp()
         "sass",
         "scss",
         "typescriptreact",
+        "php",
       },
       root_markers = {
         "package.json",
         ".git",
       },
       workspace_required = false,
+      init_options = {
+        -- PHP utilise la syntaxe Emmet HTML pour les abréviations.
+        includeLanguages = { php = "html" },
+      },
     })
   end
 end

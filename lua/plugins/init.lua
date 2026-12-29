@@ -330,6 +330,7 @@ return {
       local ensure_installed = {
         "prettier",
         "prettierd",
+        "emmet-language-server",
         "lua-language-server",
         "typescript-language-server",
 
