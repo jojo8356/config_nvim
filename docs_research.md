@@ -212,6 +212,13 @@ nvim   # :Lazy sync
 ```
 Puis `:TSUpdate` pour reconstruire les parseurs.
 
+Si Neovim affiche `attempt to call field 'install' (a nil value)`, le checkout
+`nvim-treesitter` est encore sur `master` (cette branche expose `setup` mais pas
+`install`). Après avoir récupéré le correctif du spec, exécutez **`:Lazy sync`**
+pour changer de branche, puis `:TSUpdate`. Le repli temporaire dans la config
+évite le plantage pendant cette migration, mais `main` reste la cible pour
+Neovim 0.12.
+
 ### 6.5 Outillage C
 Les paquets Mason `clangd`, `clang-format`, `clang-tidy`, `codelldb`, `cmake` et
 `neocmakelsp` sont ajoutés à la liste d'installation automatique. Ils s'installent au

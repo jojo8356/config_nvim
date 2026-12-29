@@ -1,6 +1,34 @@
+-- Liste unique pour l'installation et la mise à jour des parseurs.
+-- Les filetypes React sont mappés plus bas vers javascript et tsx.
+local treesitter_parsers = {
+  "bash",
+  "c",
+  "css",
+  "dart",
+  "html",
+  "java",
+  "javascript",
+  "json",
+  "lua",
+  "php",
+  "phpdoc",
+  "python",
+  "scss",
+  "sql",
+  "typescript",
+  "tsx",
+  "vim",
+  "vimdoc",
+  "xml",
+  "yaml",
+}
+
 return {
   {
     "stevearc/conform.nvim",
+    -- NvChad active le lazy-loading par défaut : sans ce chargement explicite,
+    -- l'autocommande BufWritePre de format_on_save n'est pas enregistrée.
+    lazy = false,
     opts = require "configs.conform",
   },
 
@@ -23,10 +51,19 @@ return {
     -- par Neovim 0.12 (elle exige 0.10/0.11). La branche `main` est une
     -- réécriture complète : plus de `nvim-treesitter.configs`, plus de
     -- `ensure_installed`, plus de module `textobjects` (plugin séparé).
+    -- Le repli master ci-dessous sert uniquement à ne pas bloquer le
+    -- démarrage pendant la migration d'un ancien checkout.
     "nvim-treesitter/nvim-treesitter",
     branch = "main",
     lazy = false,
-    build = ":TSUpdate",
+    -- :TSUpdate sans argument parcourt aussi les anciens parseurs master
+    -- encore présents ; limiter la liste évite les avertissements React.
+    build = ":TSUpdate " .. table.concat(treesitter_parsers, " "),
+    -- NvChad v2.5 fournit encore les options ensure_installed de master.
+    -- On les écarte : la configuration ci-dessous est celle de main.
+    opts = function()
+      return {}
+    end,
 
     config = function()
       -- Thème NvChad (syntaxe treesitter). Ne pas charger : ce dofile est
@@ -37,41 +74,48 @@ return {
         dofile(ts_syntax)
       end
 
-      require("nvim-treesitter").setup {
-        install_dir = vim.fn.stdpath "data" .. "/site",
+      local ts = require "nvim-treesitter"
+      local is_main = type(ts.install) == "function"
+
+      if is_main then
+        ts.setup {
+          install_dir = vim.fn.stdpath "data" .. "/site",
+        }
+      end
+
+      local parsers = treesitter_parsers
+
+      if is_main then
+        -- Installation asynchrone : ne bloque pas le démarrage de Neovim.
+        -- ⚠️ La branche `main` compile les parseurs avec la CLI `tree-sitter`
+        -- (>= 0.26.1, installée via le gestionnaire de paquets du système, pas
+        -- via npm). Sans elle, l'installation des parseurs échoue.
+        ts.install(parsers)
+      else
+        -- Un checkout master peut subsister après une migration. Son API
+        -- native évite alors de bloquer le démarrage ; le spec force main et
+        -- :Lazy sync permet de terminer la migration.
+        require("nvim-treesitter.configs").setup {
+          ensure_installed = parsers,
+          auto_install = true,
+          highlight = { enable = false },
+        }
+        vim.notify(
+          "nvim-treesitter est encore sur master ; exécutez :Lazy sync pour passer à main.",
+          vim.log.levels.WARN,
+          { title = "nvim-treesitter" }
+        )
+      end
+
+      -- Les filetypes React ne sont pas les noms des parseurs à installer.
+      local filetype_parsers = {
+        javascriptreact = "javascript",
+        typescriptreact = "tsx",
+        ["typescript.tsx"] = "tsx",
+        jsx = "javascript",
       }
 
-      local parsers = {
-        "bash",
-        "c",
-        "css",
-        "dart",
-        "html",
-        "java",
-        "javascript",
-        "javascriptreact",
-        "json",
-        "lua",
-        "php",
-        "phpdoc",
-        "python",
-        "scss",
-        "sql",
-        "typescript",
-        "typescriptreact",
-        "vim",
-        "vimdoc",
-        "xml",
-        "yaml",
-      }
-
-      -- Installation asynchrone : ne bloque pas le démarrage de Neovim.
-      -- ⚠️ La branche `main` compile les parseurs avec la CLI `tree-sitter`
-      -- (>= 0.26.1, installée via le gestionnaire de paquets du système, pas
-      -- via npm). Sans elle, l'installation des parseurs échoue.
-      require("nvim-treesitter").install(parsers)
-
-      -- Langages sur lesquels on active le surlignage / l'indentation.
+      -- Noms de parseurs sur lesquels on active le surlignage / l'indentation.
       local ts_langs = {
         bash = true,
         c = true,
@@ -80,7 +124,6 @@ return {
         html = true,
         java = true,
         javascript = true,
-        javascriptreact = true,
         json = true,
         lua = true,
         php = true,
@@ -88,8 +131,8 @@ return {
         python = true,
         scss = true,
         sql = true,
+        tsx = true,
         typescript = true,
-        typescriptreact = true,
         vim = true,
         xml = true,
         yaml = true,
@@ -108,7 +151,17 @@ return {
             return
           end
 
-          local lang = vim.treesitter.language.get_lang(ft) or ft
+          local lang = filetype_parsers[ft]
+            or vim.treesitter.language.get_lang(ft)
+            or ft
+
+          -- master n'est pas compatible avec Neovim 0.12 : ne pas démarrer
+          -- son highlighter pendant la migration vers main.
+          if not is_main then
+            pcall(vim.treesitter.stop, args.buf)
+            return
+          end
+
           if not ts_langs[lang] then
             return
           end
@@ -116,7 +169,7 @@ return {
           if not attempted[lang] then
             attempted[lang] = true
             if not pcall(vim.treesitter.get_parser, args.buf, lang) then
-              require("nvim-treesitter").install { lang }
+              ts.install { lang }
             end
           end
 
@@ -126,7 +179,9 @@ return {
           -- Indentation treesitter : uniquement pour les langages qui
           -- fournissent des requêtes d'indentation (indents.scm).
           if #vim.api.nvim_get_runtime_file("queries/" .. lang .. "/indents.scm", false) > 0 then
-            vim.bo[args.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+            -- Les deux branches exposent get_indent(lnum) dans ce module.
+            vim.bo[args.buf].indentexpr =
+              "v:lua.require'nvim-treesitter.indent'.get_indent(vim.v.lnum)"
           end
         end,
       })
@@ -138,7 +193,7 @@ return {
     -- entre elles : nvim-treesitter `main` + nvim-treesitter-textobjects `main`).
     "nvim-treesitter/nvim-treesitter-textobjects",
     branch = "main",
-    dependencies = { "nvim-treesitter/nvim-treesitter" },
+    dependencies = { { "nvim-treesitter/nvim-treesitter", branch = "main" } },
 
     config = function()
       require("nvim-treesitter-textobjects").setup {
@@ -225,9 +280,12 @@ return {
 
     opts = {
       auto_save = true,
-      auto_restore = false,
+      -- Retrouver le workspace du dossier courant, sans ouvrir la dernière session
+      -- d'un autre projet au démarrage.
+      auto_restore = true,
       auto_restore_last_session = false,
-      cwd_change_handling = false,
+      -- Sauvegarder le dossier courant puis restaurer celui où l'on change de dossier.
+      cwd_change_handling = true,
       args_allow_files_auto_save = true,
       suppressed_dirs = { "~/", "~/Projects", "~/Downloads", "/" },
       save_extra_data = require("configs.session").save_extra_data,
@@ -384,7 +442,7 @@ return {
     dependencies = {
       "nvim-neotest/nvim-nio",
       "nvim-lua/plenary.nvim",
-      "nvim-treesitter/nvim-treesitter",
+      { "nvim-treesitter/nvim-treesitter", branch = "main" },
       "nvim-neotest/neotest-python",
       "olimorris/neotest-phpunit",
     },

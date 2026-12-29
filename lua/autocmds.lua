@@ -49,3 +49,9 @@ vim.api.nvim_create_autocmd("FileType", {
     }
   end,
 })
+
+-- Forcer le filetype PHP pour les fichiers avec l’extension .php
+vim.api.nvim_create_autocmd({ "BufRead", "BufNewFile" }, {
+  pattern = "*.php",
+  command = "setfiletype php",
+})
