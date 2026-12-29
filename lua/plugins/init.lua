@@ -25,6 +25,16 @@ local treesitter_parsers = {
 
 return {
   {
+    -- Permet au snippet getBufferName de s'étendre dès la dernière lettre.
+    "L3MON4D3/LuaSnip",
+    opts = {
+      history = true,
+      updateevents = "TextChanged,TextChangedI",
+      enable_autosnippets = true,
+    },
+  },
+
+  {
     "stevearc/conform.nvim",
     -- NvChad active le lazy-loading par défaut : sans ce chargement explicite,
     -- l'autocommande BufWritePre de format_on_save n'est pas enregistrée.
